@@ -1,0 +1,31 @@
+name: "docklint — Dockerfile & Compose Auditor"
+description: "Audit Dockerfiles and docker-compose files for security issues and image bloat with zero dependencies."
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  path:
+    description: "File or directory to audit"
+    required: false
+    default: "."
+  fail-on-high:
+    description: "Fail the workflow if any critical or high finding is detected"
+    required: false
+    default: "true"
+  format:
+    description: "Output format (table, markdown, json)"
+    required: false
+    default: "markdown"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run docklint
+      shell: bash
+      run: |
+        FLAGS="--format ${{ inputs.format }}"
+        if [ "${{ inputs.fail-on-high }}" = "true" ]; then
+          FLAGS="$FLAGS --fail-on-high"
+        fi
+        npx --yes @farryq/docklint@0.1.0 "${{ inputs.path }}" $FLAGS
