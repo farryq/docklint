@@ -2,7 +2,12 @@
 
 **Zero-dependency local Dockerfile & `docker-compose.yml` security and image-bloat auditor.**
 
-Catch root containers, unpinned `:latest` tags, hardcoded `ENV`/`ARG` secrets, `curl | sh` pipes, missing `.dockerignore`, `privileged: true`, mounted `docker.sock`, and exposed database ports in < 1 second — before pushing an image.
+## What's New in v0.2.0
+
+- **SARIF 2.1.0 Output (`--format sarif`)**: Native GitHub Code Scanning integration.
+- **`.dockerignore` Generator (`--init-dockerignore`)**: Scaffold a hardened `.dockerignore` in one command.
+- **Inline Suppression (`# docklint-disable-next-line <RULE>`)** & `--ignore-rule <list>`.
+- **5 New Rules**: `DL011-MISSING-HEALTHCHECK`, `DL012-EXPOSE-SSH`, `DL013-CHMOD-777`, `DL014-PIP-NO-CACHE`, `DC006-NO-MEMORY-LIMIT` (20 rules total).
 
 ## Quick Start
 
@@ -13,26 +18,11 @@ npx @farryq/docklint --demo
 # Audit current project
 npx @farryq/docklint .
 
-# CI gate on Critical / High findings
-npx @farryq/docklint . --fail-on-high --format markdown
+# Generate a hardened .dockerignore
+npx @farryq/docklint . --init-dockerignore
 
-# Generate standalone HTML audit report
-npx @farryq/docklint . --format html --out docklint-report.html
-```
-
-## Rules Checked
-
-- **Dockerfile**: `DL001-UNPINNED-BASE`, `DL002-ROOT-USER`, `DL003-HARDCODED-SECRET`, `DL004-PIPE-TO-SHELL`, `DL005-APT-RECOMMENDS`, `DL006-APT-CACHE`, `DL007-SUDO-IN-RUN`, `DL008-ADD-REMOTE-URL`, `DL009-MISSING-DOCKERIGNORE`, `DL010-MISSING-USER`
-- **docker-compose**: `DC001-PRIVILEGED`, `DC002-HOST-NETWORK`, `DC003-DOCKER-SOCKET`, `DC004-LATEST-IMAGE`, `DC005-EXPOSED-DB-PORT`
-
-## GitHub Actions
-
-```yaml
-- uses: farryq/docklint@v0.1.0
-  with:
-    path: .
-    fail-on-high: "true"
-    format: markdown
+# Generate SARIF 2.1.0 for GitHub Security tab
+npx @farryq/docklint . --format sarif --out docklint.sarif
 ```
 
 ## License

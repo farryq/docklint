@@ -1,6 +1,6 @@
 {
   "name": "@farryq/docklint",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Zero-dependency local Dockerfile and docker-compose security & image-bloat auditor for CI/CD.",
   "type": "module",
   "license": "MIT",

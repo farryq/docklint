@@ -1,22 +1,25 @@
 #!/usr/bin/env node
 import fs from "node:fs";
-import { auditPath, buildDemoReport } from "./auditor.js";
-import { formatHtml, formatMarkdown, formatTable } from "./reporter.js";
+import path from "node:path";
+import { auditPath, buildDemoReport, DEFAULT_DOCKERIGNORE } from "./auditor.js";
+import { formatHtml, formatMarkdown, formatSarif, formatTable } from "./reporter.js";
 
 function printHelp(): void {
   console.log(`
-docklint — Zero-dependency Dockerfile & docker-compose security + bloat auditor
+docklint v0.2.0 — Zero-dependency Dockerfile & docker-compose security + bloat auditor
 
 Usage:
   docklint [path] [options]
 
 Options:
-  --format <fmt>      Output format: table | json | markdown | html (default: table)
-  --out <file>        Write report to file
-  --fail-on-high      Exit with code 1 if any critical or high finding is detected
-  --fail-on-any       Exit with code 1 if any finding is detected
-  --demo              Run a zero-config synthetic demo
-  -h, --help          Show help
+  --format <fmt>        Output format: table | json | markdown | html | sarif (default: table)
+  --out <file>          Write report to file
+  --ignore-rule <list>  Comma-separated rule IDs to ignore
+  --init-dockerignore   Create a hardened .dockerignore in target directory if missing
+  --fail-on-high        Exit with code 1 if any critical or high finding is detected
+  --fail-on-any         Exit with code 1 if any finding is detected
+  --demo                Run a zero-config synthetic demo
+  -h, --help            Show help
 `);
 }
 
@@ -28,20 +31,29 @@ function main(): void {
   }
 
   let target = ".";
-  let format: "table" | "json" | "markdown" | "html" = "table";
+  let format: "table" | "json" | "markdown" | "html" | "sarif" = "table";
   let outFile: string | undefined;
+  let initDockerignore = false;
   let failOnHigh = false;
   let failOnAny = false;
   let demo = false;
+  const ignoreRules: string[] = [];
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--fail-on-high") failOnHigh = true;
     else if (a === "--fail-on-any") failOnAny = true;
+    else if (a === "--init-dockerignore") initDockerignore = true;
     else if (a === "--demo") demo = true;
-    else if (a === "--format" && args[i + 1]) {
+    else if (a === "--ignore-rule" && args[i + 1]) {
+      for (const r of args[++i].split(",")) {
+        if (r.trim()) ignoreRules.push(r.trim());
+      }
+    } else if (a === "--format" && args[i + 1]) {
       const f = args[++i];
-      if (f === "table" || f === "json" || f === "markdown" || f === "html") format = f;
+      if (f === "table" || f === "json" || f === "markdown" || f === "html" || f === "sarif") {
+        format = f;
+      }
     } else if (a === "--out" && args[i + 1]) {
       outFile = args[++i];
     } else if (!a.startsWith("-")) {
@@ -49,7 +61,21 @@ function main(): void {
     }
   }
 
-  const report = demo ? buildDemoReport() : auditPath(target);
+  if (initDockerignore) {
+    const dir = fs.statSync(path.resolve(target)).isDirectory()
+      ? path.resolve(target)
+      : path.dirname(path.resolve(target));
+    const dest = path.join(dir, ".dockerignore");
+    if (!fs.existsSync(dest)) {
+      fs.writeFileSync(dest, DEFAULT_DOCKERIGNORE, "utf8");
+      console.log(`Created ${dest}`);
+    } else {
+      console.log(`${dest} already exists (skipped).`);
+    }
+    process.exit(0);
+  }
+
+  const report = demo ? buildDemoReport() : auditPath(target, { ignoreRules });
   const rendered =
     format === "json"
       ? JSON.stringify(report, null, 2)
@@ -57,7 +83,9 @@ function main(): void {
         ? formatMarkdown(report)
         : format === "html"
           ? formatHtml(report)
-          : formatTable(report);
+          : format === "sarif"
+            ? formatSarif(report)
+            : formatTable(report);
 
   if (outFile) {
     fs.writeFileSync(outFile, rendered, "utf8");

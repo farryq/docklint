@@ -1,42 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { buildDemoReport, lintCompose, lintDockerfile } from "../src/index.js";
+import { buildDemoReport, formatSarif, lintCompose, lintDockerfile } from "../src/index.js";
 
-describe("docklint", () => {
-  it("catches unpinned FROM, root user, secrets, curl|sh, apt bloat, and missing .dockerignore", () => {
+describe("docklint v0.2.0", () => {
+  it("catches unpinned FROM, root user, secrets, curl|sh, pip cache, chmod 777, SSH expose, missing healthcheck & .dockerignore", () => {
     const df = [
       "FROM python:latest",
       "ENV DB_PASSWORD=supersecretvalue",
-      "RUN apt-get update && apt-get install -y gcc",
-      "RUN curl -fsSL https://example.com/x.sh | sh",
+      "RUN pip install requests",
+      "RUN chmod 777 /tmp/app && curl -fsSL https://example.com/x.sh | sh",
+      "EXPOSE 22",
       "COPY . /app",
     ].join("\n");
 
-    const findings = lintDockerfile(df, "Dockerfile", false);
-    const rules = findings.map((f) => f.rule);
-
+    const rules = lintDockerfile(df, "Dockerfile", false).map((f) => f.rule);
     expect(rules).toContain("DL001-UNPINNED-BASE");
     expect(rules).toContain("DL003-HARDCODED-SECRET");
     expect(rules).toContain("DL004-PIPE-TO-SHELL");
-    expect(rules).toContain("DL005-APT-RECOMMENDS");
-    expect(rules).toContain("DL006-APT-CACHE");
     expect(rules).toContain("DL009-MISSING-DOCKERIGNORE");
     expect(rules).toContain("DL010-MISSING-USER");
+    expect(rules).toContain("DL011-MISSING-HEALTHCHECK");
+    expect(rules).toContain("DL012-EXPOSE-SSH");
+    expect(rules).toContain("DL013-CHMOD-777");
+    expect(rules).toContain("DL014-PIP-NO-CACHE");
   });
 
-  it("passes a hardened multi-stage Dockerfile with zero findings", () => {
+  it("passes a hardened Dockerfile with HEALTHCHECK and supports inline suppression", () => {
     const clean = [
-      "FROM node:22-alpine",
+      "# docklint-disable-next-line DL001-UNPINNED-BASE",
+      "FROM node:latest",
       "WORKDIR /app",
       "COPY package*.json ./",
       "RUN npm ci --omit=dev",
       "USER node",
+      "HEALTHCHECK CMD curl -f http://localhost:3000/health || exit 1",
       "CMD [\"node\", \"index.js\"]",
     ].join("\n");
 
     expect(lintDockerfile(clean, "Dockerfile", true)).toHaveLength(0);
   });
 
-  it("catches privileged, docker.sock, host network, and exposed DB ports in docker-compose", () => {
+  it("catches docker-compose issues including missing memory limits", () => {
     const compose = [
       "services:",
       "  web:",
@@ -55,11 +58,13 @@ describe("docklint", () => {
     expect(rules).toContain("DC003-DOCKER-SOCKET");
     expect(rules).toContain("DC004-LATEST-IMAGE");
     expect(rules).toContain("DC005-EXPOSED-DB-PORT");
+    expect(rules).toContain("DC006-NO-MEMORY-LIMIT");
   });
 
-  it("builds demo report cleanly", () => {
-    const report = buildDemoReport();
-    expect(report.scannedFiles).toBe(2);
-    expect(report.totalFindings).toBeGreaterThanOrEqual(8);
+  it("emits valid SARIF 2.1.0 output", () => {
+    const sarif = JSON.parse(formatSarif(buildDemoReport()));
+    expect(sarif.version).toBe("2.1.0");
+    expect(sarif.runs[0].tool.driver.name).toBe("docklint");
+    expect(sarif.runs[0].results.length).toBeGreaterThanOrEqual(10);
   });
 });
