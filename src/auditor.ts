@@ -233,6 +233,27 @@ export function lintDockerfile(
           fix: "Execute privileged setup before switching USER, or use gosu/su-exec.",
         });
       }
+      if (/\bnpm\s+install\b/i.test(inst.text) && !/\s-g\b|--global\b/i.test(inst.text)) {
+        push({
+          file: fileLabel,
+          line: inst.line,
+          rule: "DL016-NPM-INSTALL-NOT-CI",
+          severity: "medium",
+          message: "RUN npm install can drift from package-lock.json and produce non-reproducible images.",
+          fix: "Use `npm ci --omit=dev` for deterministic, faster production Docker builds.",
+        });
+      }
+    }
+
+    if (upper.startsWith("COPY ") && hasUserInstruction && !/--chown=/i.test(inst.text)) {
+      push({
+        file: fileLabel,
+        line: inst.line,
+        rule: "DL015-COPY-MISSING-CHOWN",
+        severity: "low",
+        message: "COPY after USER without --chown creates root-owned files inside the container.",
+        fix: "Pass `--chown=<user>:<group>` to COPY so the non-root user owns copied files.",
+      });
     }
 
     if (upper.startsWith("ADD ") && /^ADD\s+https?:\/\//i.test(inst.text)) {
