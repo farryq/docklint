@@ -243,6 +243,27 @@ export function lintDockerfile(
           fix: "Use `npm ci --omit=dev` for deterministic, faster production Docker builds.",
         });
       }
+      if (/(?:wget[^|\n]*--no-check-certificate|curl[^|\n]*(?:\s-k\b|\s--insecure\b))/i.test(inst.text)) {
+        push({
+          file: fileLabel,
+          line: inst.line,
+          rule: "DL018-INSECURE-TLS-DOWNLOAD",
+          severity: "high",
+          message: "RUN downloads remote files with TLS verification disabled (-k / --no-check-certificate).",
+          fix: "Remove -k/--insecure/--no-check-certificate and verify HTTPS certificates properly.",
+        });
+      }
+    }
+
+    if (/^EXPOSE\s+.*\b22\b/i.test(inst.text)) {
+      push({
+        file: fileLabel,
+        line: inst.line,
+        rule: "DL017-EXPOSE-SSH-PORT",
+        severity: "high",
+        message: "Dockerfile exposes SSH port 22 (containers should not run SSH daemons).",
+        fix: "Remove EXPOSE 22 and use docker exec / kubectl exec for debugging.",
+      });
     }
 
     if (upper.startsWith("COPY ") && hasUserInstruction && !/--chown=/i.test(inst.text)) {
