@@ -475,6 +475,41 @@ export function auditPath(targetPath: string, options: DockLintOptions = {}): Do
   return buildReport(findings, files.length);
 }
 
+export interface HardenDockerfileResult {
+  hardened: string;
+  changes: string[];
+}
+
+export function hardenDockerfile(content: string): HardenDockerfileResult {
+  const changes: string[] = [];
+  const lines = content.split(/\r?\n/).map((line) => {
+    let next = line;
+    if (/^\s*RUN\b.*\bapt-get\s+install\b/i.test(next)) {
+      if (!/--no-install-recommends\b/.test(next)) {
+        next = next.replace(/\bapt-get\s+install\b/i, "apt-get install --no-install-recommends");
+        changes.push("Added --no-install-recommends to apt-get install.");
+      }
+      if (!/rm\s+-rf\s+\/var\/lib\/apt\/lists\/\*/.test(next)) {
+        next = `${next} && rm -rf /var/lib/apt/lists/*`;
+        changes.push("Appended apt lists cleanup to reduce image layer size.");
+      }
+    }
+    return next;
+  });
+
+  if (!/^\s*USER\s+/im.test(content)) {
+    const cmdIdx = lines.findIndex((l) => /^\s*(?:CMD|ENTRYPOINT)\b/i.test(l));
+    if (cmdIdx >= 0) {
+      lines.splice(cmdIdx, 0, "USER 10001");
+    } else {
+      lines.push("USER 10001");
+    }
+    changes.push("Added non-root USER 10001 directive.");
+  }
+
+  return { hardened: lines.join("\n").trimEnd() + "\n", changes };
+}
+
 export function buildDemoReport(): DockReport {
   const demoDockerfile = [
     "FROM python:latest",

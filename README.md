@@ -28,3 +28,12 @@ npx @farryq/docklint . --format sarif --out docklint.sarif
 ## License
 
 MIT © [farryq](https://github.com/farryq)
+
+
+## v0.6.0 Auto-Harden Dockerfile (`--harden`)
+
+Automatically add `--no-install-recommends`, apt cache cleanup, and non-root `USER 10001`:
+
+```bash
+npx @farryq/docklint --harden Dockerfile --out Dockerfile.hardened
+```

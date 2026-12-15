@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
-import { auditPath, buildDemoReport, DEFAULT_DOCKERIGNORE } from "./auditor.js";
+import { auditPath, buildDemoReport, DEFAULT_DOCKERIGNORE, hardenDockerfile } from "./auditor.js";
 import { filterReportWithBaseline, loadBaseline, loadConfig, saveBaseline } from "./baseline.js";
 import { formatHtml, formatMarkdown, formatSarif, formatTable } from "./reporter.js";
 
 function printHelp(): void {
   console.log(`
-docklint v0.3.0 — Zero-dependency Dockerfile & docker-compose security + bloat auditor
+docklint v0.6.0 — Zero-dependency Dockerfile & docker-compose security + bloat auditor
 
 Usage:
   docklint [path] [options]
 
 Options:
+  --harden <Dockerfile>   Auto-harden a Dockerfile (non-root USER, --no-install-recommends, apt cleanup)
   --format <fmt>          Output format: table | json | markdown | html | sarif (default: table)
   --out <file>            Write report to file
   --config <file>         Path to .docklintrc.json config file
@@ -44,6 +45,7 @@ function main(): void {
   let failOnHigh = false;
   let failOnAny = false;
   let demo = false;
+  let hardenPath: string | undefined;
   const ignoreRules: string[] = [];
 
   for (let i = 0; i < args.length; i++) {
@@ -52,6 +54,7 @@ function main(): void {
     else if (a === "--fail-on-any") failOnAny = true;
     else if (a === "--init-dockerignore") initDockerignore = true;
     else if (a === "--demo") demo = true;
+    else if (a === "--harden" && args[i + 1]) hardenPath = args[++i];
     else if (a === "--config" && args[i + 1]) configPath = args[++i];
     else if (a === "--save-baseline" && args[i + 1]) saveBaselinePath = args[++i];
     else if (a === "--baseline" && args[i + 1]) baselinePath = args[++i];
@@ -66,6 +69,17 @@ function main(): void {
       }
     } else if (a === "--out" && args[i + 1]) outFile = args[++i];
     else if (!a.startsWith("-")) target = a;
+  }
+
+  if (hardenPath) {
+    const res = hardenDockerfile(fs.readFileSync(path.resolve(hardenPath), "utf8"));
+    if (outFile) {
+      fs.writeFileSync(path.resolve(outFile), res.hardened, "utf8");
+      console.log(`Hardened Dockerfile written to ${outFile} (${res.changes.length} change(s))`);
+    } else {
+      process.stdout.write(res.hardened);
+    }
+    return;
   }
 
   if (initDockerignore) {
